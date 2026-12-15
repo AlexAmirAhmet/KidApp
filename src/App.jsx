@@ -101,9 +101,11 @@ const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Fraun
 // needing shadows of their own. shadowLight/shadowDark are the two offset
 // shadows raised elements use; cardHighlight is the thin top-edge sheen
 // layered on top of the largest raised surfaces (flashcards, deck tiles).
-// The one color accent anywhere in the app is danger (#D93C3C, red) —
-// reserved for delete/destructive actions; every shadow and every other
-// accent role (mustard, mint, waiting) is a neutral gray-blue, never a hue.
+// The color accents anywhere in the app are danger (#D93C3C, red) —
+// reserved for delete/destructive actions — and stress (prayer-transcription
+// stressed-vowel highlight, see renderStressedText) — every shadow and
+// every other accent role (mustard, mint, waiting) is a neutral gray-blue,
+// never a hue.
 const LIGHT_PALETTE = {
   bg: "#E8ECF1",
   bgGlow: "#EEF2F6",
@@ -122,6 +124,7 @@ const LIGHT_PALETTE = {
   cream: "#2E3742",
   waiting: "#9AA5B1",
   danger: "#D93C3C",
+  stress: "#B26A00",
 };
 
 const DARK_PALETTE = {
@@ -142,6 +145,7 @@ const DARK_PALETTE = {
   cream: "#EDF0F3",
   waiting: "#626B78",
   danger: "#D93C3C",
+  stress: "#FAC775",
 };
 
 const ThemeContext = createContext(LIGHT_PALETTE);
@@ -6046,14 +6050,25 @@ function buildPrayerPrompt(title, langKey, lang) {
         ["الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ", "Alhamdu lillahi rabbi l-alamin"],
         ["الرَّحْمَٰنِ الرَّحِيمِ", "Rrahmani rrahim"],
       ];
+  // Only requested for a Cyrillic transcription (langKey === "ru") — that's
+  // the only script renderStressedText (App's stress-vowel highlighter)
+  // recognizes, so asking other alphabets for an accent mark they'd never
+  // get colored would just confuse the reply with no payoff.
+  const stressRuleEn = `In the transcription, put a stress mark ( ́ ) right after the stressed vowel in every word that has more than one syllable. Example: Ама́на ррасу́лю би́ма унзи́ля иляйхи мир ра́ббихи валь-мумину́н.`;
+  const stressRuleRu = `В транскрипции ставь знак ударения ( ́ ) сразу после ударной гласной в каждом слове, где больше одного слога. Пример: Ама́на ррасу́лю би́ма унзи́ля иляйхи мир ра́ббихи валь-мумину́н.`;
   if (lang === "en") {
+    const rules = [
+      `Copy the ORIGINAL Arabic text exactly as it is. Do not translate it. Do not summarize it. Do not skip any part of it.`,
+      `Also write a TRANSCRIPTION: spell out how the Arabic SOUNDS, using ${scriptDesc}. This is NOT a translation of the meaning — only the sound, written phonetically.`,
+      ...(langKey === "ru" ? [stressRuleEn] : []),
+      `"=== FULL TEXT ===" and "=== LINE BY LINE ===" below are section markers for a computer program. They are NOT part of the prayer. Write each one ONLY on its own separate line, exactly once. Never place a marker in the middle of the prayer text.`,
+      `In the "LINE BY LINE" part, every line starts with a number and a period (1. 2. 3. ...), each number on its own separate line. Never combine two numbered lines into one. Never skip a number.`,
+    ];
+    const rulesText = rules.map((r, i) => `${i + 1}. ${r}`).join("\n");
     return `Send me the text of the prayer "${title}" as plain text only. No Markdown, no JSON, no comments, no extra words.
 
 RULES:
-1. Copy the ORIGINAL Arabic text exactly as it is. Do not translate it. Do not summarize it. Do not skip any part of it.
-2. Also write a TRANSCRIPTION: spell out how the Arabic SOUNDS, using ${scriptDesc}. This is NOT a translation of the meaning — only the sound, written phonetically.
-3. "=== FULL TEXT ===" and "=== LINE BY LINE ===" below are section markers for a computer program. They are NOT part of the prayer. Write each one ONLY on its own separate line, exactly once. Never place a marker in the middle of the prayer text.
-4. In the "LINE BY LINE" part, every line starts with a number and a period (1. 2. 3. ...), each number on its own separate line. Never combine two numbered lines into one. Never skip a number.
+${rulesText}
 
 FORMAT TO FOLLOW EXACTLY:
 
@@ -6075,13 +6090,18 @@ EXAMPLE of the LINE BY LINE part, first 3 lines of Al-Fatiha (written here in ${
 
 Reply with ONLY the format above, filled in for "${title}". Nothing before it, nothing after it.`;
   }
+  const rulesRu = [
+    `Скопируй ОРИГИНАЛЬНЫЙ арабский текст без изменений. Не переводи его. Не сокращай его. Не пропускай ни одной части.`,
+    `Также напиши ТРАНСКРИПЦИЮ: запиши, как арабский текст ЗВУЧИТ, ${scriptDesc}. Это НЕ перевод смысла — только звучание, записанное буквами.`,
+    ...(langKey === "ru" ? [stressRuleRu] : []),
+    `Заголовки «=== ТЕКСТ ЦЕЛИКОМ ===» и «=== ПОКАРТОЧНО ===» ниже — это метки для компьютерной программы. Они НЕ являются частью молитвы. Пиши каждую метку ТОЛЬКО на своей отдельной строке, ровно один раз. Никогда не вставляй метку в середину текста молитвы.`,
+    `В части «ПОКАРТОЧНО» каждая строка начинается с номера и точки (1. 2. 3. ...), каждый номер — на своей отдельной строке. Никогда не объединяй две пронумерованные строки в одну. Никогда не пропускай номер.`,
+  ];
+  const rulesTextRu = rulesRu.map((r, i) => `${i + 1}. ${r}`).join("\n");
   return `Пришли текст молитвы «${title}» строго обычным текстом. Без Markdown, без JSON, без комментариев и лишних слов.
 
 ПРАВИЛА:
-1. Скопируй ОРИГИНАЛЬНЫЙ арабский текст без изменений. Не переводи его. Не сокращай его. Не пропускай ни одной части.
-2. Также напиши ТРАНСКРИПЦИЮ: запиши, как арабский текст ЗВУЧИТ, ${scriptDesc}. Это НЕ перевод смысла — только звучание, записанное буквами.
-3. Заголовки «=== ТЕКСТ ЦЕЛИКОМ ===» и «=== ПОКАРТОЧНО ===» ниже — это метки для компьютерной программы. Они НЕ являются частью молитвы. Пиши каждую метку ТОЛЬКО на своей отдельной строке, ровно один раз. Никогда не вставляй метку в середину текста молитвы.
-4. В части «ПОКАРТОЧНО» каждая строка начинается с номера и точки (1. 2. 3. ...), каждый номер — на своей отдельной строке. Никогда не объединяй две пронумерованные строки в одну. Никогда не пропускай номер.
+${rulesTextRu}
 
 ФОРМАТ, КОТОРОМУ НУЖНО СЛЕДОВАТЬ ТОЧНО:
 
@@ -6407,6 +6427,78 @@ function PrayerSetupPanel({ prayer, onSave }) {
   );
 }
 
+// Stress-vowel highlighting for prayer transcriptions (Cyrillic only — the
+// only alphabet this recognizes). Supports two authoring conventions,
+// either of which a chatbot reply or a manual edit may use:
+//   A) a combining acute accent U+0301 right after the stressed vowel
+//      ("мумину́н")
+//   B) a capital vowel written mid-word ("муминУн")
+// A capital vowel at the very START of a word is ordinary capitalization
+// (sentence/line start, e.g. "Амана") and is never treated as stress.
+// The stressed letter always renders lowercase, same size/weight/font as
+// the rest of the line — only its color changes (PALETTE.stress). Builds
+// plain React children directly from the original string (strings +
+// <span> — never dangerouslySetInnerHTML), so pasted chat-bot text can't
+// inject markup. Text using neither convention returns unchanged as a
+// single string, so old prayers saved before this feature existed render
+// exactly as before.
+const STRESS_VOWELS_LOWER = "аеёиоуыэюя";
+const isStressVowel = (ch) => STRESS_VOWELS_LOWER.includes(ch.toLowerCase());
+const isWordLetter = (ch) => /[a-zA-Zа-яёА-ЯЁ]/.test(ch);
+function renderStressedText(text, stressColor) {
+  if (!text) return text;
+  const chars = Array.from(text);
+  // Pass 1: combining-accent convention. Always strips any U+0301 found
+  // (even a stray one with no recognizable vowel before it — the mark
+  // itself must never reach the screen), marking the preceding vowel
+  // stressed only when it is one.
+  const marked = [];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (ch === "́") continue;
+    if (chars[i + 1] === "́" && isStressVowel(ch)) {
+      marked.push({ ch: ch.toLowerCase(), stressed: true });
+      i++;
+    } else {
+      marked.push({ ch, stressed: false });
+    }
+  }
+  // Pass 2: mid-word capital-vowel convention — skipped for anything pass
+  // 1 already marked, and never applied to a word's first letter.
+  let atWordStart = true;
+  for (const item of marked) {
+    if (!isWordLetter(item.ch)) {
+      atWordStart = true;
+      continue;
+    }
+    if (!item.stressed && !atWordStart && isStressVowel(item.ch) && item.ch !== item.ch.toLowerCase()) {
+      item.stressed = true;
+      item.ch = item.ch.toLowerCase();
+    }
+    atWordStart = false;
+  }
+  if (!marked.some((m) => m.stressed)) return marked.map((m) => m.ch).join("");
+  const nodes = [];
+  let buffer = "";
+  marked.forEach(({ ch, stressed }, i) => {
+    if (stressed) {
+      if (buffer) {
+        nodes.push(buffer);
+        buffer = "";
+      }
+      nodes.push(
+        <span key={i} style={{ color: stressColor }}>
+          {ch}
+        </span>
+      );
+    } else {
+      buffer += ch;
+    }
+  });
+  if (buffer) nodes.push(buffer);
+  return nodes;
+}
+
 // Five discrete text-size steps for the prayer's Arabic/transcription text
 // (shared by the Text and Cards screens), centered on step 3 (index 2) —
 // the size both screens always used before this control existed, kept as
@@ -6511,17 +6603,20 @@ function PrayerTextView({ fullText, cards, fontStep, setFontStep }) {
             <div className="mt-10">
               {cards.map((c) => (
                 <p key={c.id} className="w-full text-center" style={lineStyle(sizes.translit)}>
-                  {c.transcription}
+                  {renderStressedText(c.transcription, PALETTE.stress)}
                 </p>
               ))}
             </div>
           </>
         ) : (
-          fullText.split("\n").map((line, i) => (
-            <p key={i} dir={isArabicScript(line) ? "rtl" : "ltr"} className="w-full text-center" style={lineStyle(isArabicScript(line) ? sizes.arabic : sizes.translit)}>
-              {line || "\u00a0"}
-            </p>
-          ))
+          fullText.split("\n").map((line, i) => {
+            const arabic = isArabicScript(line);
+            return (
+              <p key={i} dir={arabic ? "rtl" : "ltr"} className="w-full text-center" style={lineStyle(arabic ? sizes.arabic : sizes.translit)}>
+                {arabic || !line ? line || "\u00a0" : renderStressedText(line, PALETTE.stress)}
+              </p>
+            );
+          })
         )}
       </div>
       <PrayerTextSizeControl fontStep={fontStep} setFontStep={setFontStep} />
@@ -6566,7 +6661,7 @@ function PrayerCard({ card, number, fontStep }) {
           {card.text}
         </p>
         <p className="w-full" style={{ fontFamily: "'IBM Plex Sans', sans-serif", color: PALETTE.mintDeep, fontSize: sizes.translit, lineHeight: 1.4, textAlign: "center" }}>
-          {card.transcription || t("нет транскрипции")}
+          {card.transcription ? renderStressedText(card.transcription, PALETTE.stress) : t("нет транскрипции")}
         </p>
       </div>
     </div>
