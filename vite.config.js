@@ -27,6 +27,13 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
+      // Registered ourselves in main.jsx via virtual:pwa-register instead of
+      // the plugin's own auto-injected snippet — that bare snippet just
+      // calls navigator.serviceWorker.register() with no update handling
+      // at all, so a new deploy's SW would install in the background but
+      // never tell an already-open tab to reload onto it (the long-running
+      // "I pushed a fix but the phone still shows the old version" issue).
+      injectRegister: false,
       includeAssets: ["icons/icon-192.png", "icons/icon-512.png"],
       manifest: false,
       workbox: {
